@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FoodCaster | AI 가공식품 영양·식단 큐레이터</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    :root {
+      --primary: #10b981;
+      --primary-dark: #059669;
+      --bg: #f3f7f5;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 860px;
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.06);
+    }
+    header {
+      padding: 18px 24px;
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: white;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; }
+    header span { font-size: 0.8rem; background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 999px; }
+    .quick-prompts {
+      padding: 12px 20px;
+      background: #f9fafb;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .quick-btn {
+      background: white;
+      border: 1px solid #d1d5db;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      color: #374151;
+      transition: all 0.15s;
+    }
+    .quick-btn:hover { border-color: var(--primary); color: var(--primary-dark); background: #ecfdf5; }
+    #chat-box {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .msg { max-width: 85%; line-height: 1.6; font-size: 0.95rem; }
+    .msg.user {
+      align-self: flex-end;
+      background: var(--primary);
+      color: white;
+      padding: 12px 16px;
+      border-radius: 16px 16px 4px 16px;
+    }
+    .msg.bot {
+      align-self: flex-start;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 16px 18px;
+      border-radius: 16px 16px 16px 4px;
+    }
+    .msg.bot table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.88rem; }
+    .msg.bot th, .msg.bot td { border: 1px solid #d1d5db; padding: 6px 10px; text-align: left; }
+    .msg.bot th { background: #ecfdf5; }
+    .sources {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed #d1d5db;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .source-tag {
+      display: inline-block;
+      background: #ecfdf5;
+      color: #065f46;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin: 3px 4px 0 0;
+    }
+    .input-area {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+      background: white;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 12px 16px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--primary); }
+    button#send-btn {
+      padding: 0 22px;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button#send-btn:disabled { background: #9ca3af; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🥗 FoodCaster (푸드캐스터)</h1>
+      <span>식약처 K-FIND DB · 2단계 하이브리드 RAG</span>
+    </header>
+    <div class="quick-prompts">
+      <button class="quick-btn" onclick="setQuestion('하림 닭가슴살이랑 CJ 햇반 같이 먹으면 총 칼로리랑 단백질 얼마야?')">🍗 닭가슴살 + 햇반 영양 합산</button>
+      <button class="quick-btn" onclick="setQuestion('다이어트할 때 먹기 좋은 고단백 저칼로리 가공식품 추천해줘')">💪 고단백·저칼로리 추천</button>
+      <button class="quick-btn" onclick="setQuestion('혈당 관리 중인데 당류 낮은 저당 음료나 간식 추천해줘')">🥤 저당 식품 추천</button>
+      <button class="quick-btn" onclick="setQuestion('농심 라면 제품들 나트륨이랑 열량 비교해줘')">🍜 라면 나트륨 비교</button>
+    </div>
+    <div id="chat-box">
+      <div class="msg bot">
+        안녕하세요! 식약처 K-FIND 가공식품 데이터를 기반으로 정확한 영양성분과 맞춤 식단을 안내해 드리는 <strong>푸드캐스터(FoodCaster)</strong>입니다.<br/>
+        궁금한 제품명이나 오늘 드신 음식 조합, 혹은 <em>고단백·저당·저나트륨</em> 조건을 입력해 주세요!
+      </div>
+    </div>
+    <div class="input-area">
+      <input type="text" id="question-input" placeholder="예: 비비고 만두랑 제로콜라 먹으면 영양성분 어때?" onkeydown="if(event.key==='Enter') sendMessage()" />
+      <button id="send-btn" onclick="sendMessage()">전송</button>
+    </div>
+  </div>
+
+  <script>
+    const chatBox = document.getElementById('chat-box');
+    const input = document.getElementById('question-input');
+    const sendBtn = document.getElementById('send-btn');
+
+    function setQuestion(q) {
+      input.value = q;
+      input.focus();
+    }
+
+    function appendMessage(text, sender, sources = []) {
+      const div = document.createElement('div');
+      div.className = `msg ${sender}`;
+      if (sender === 'bot') {
+        div.innerHTML = marked.parse(text);
+        if (sources && sources.length > 0) {
+          const srcDiv = document.createElement('div');
+          srcDiv.className = 'sources';
+          srcDiv.innerHTML = '<strong>📚 참고 가공식품 근거:</strong><br/>' +
+            sources.map(s => `<span class="source-tag">[${s.id}] ${s.title} (유사도 ${s.similarity})</span>`).join('');
+          div.appendChild(srcDiv);
+        }
+      } else {
+        div.textContent = text;
+      }
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const question = input.value.trim();
+      if (!question) return;
+
+      appendMessage(question, 'user');
+      input.value = '';
+      sendBtn.disabled = true;
+      sendBtn.textContent = '분석 중...';
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question })
+        });
+        const data = await res.json();
+        appendMessage(data.answer || data.error || '오류가 발생했습니다.', 'bot', data.sources);
+      } catch (err) {
+        appendMessage('서버 통신 중 오류가 발생했습니다.', 'bot');
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = '전송';
+      }
+    }
+  </script>
+</body>
+</html>
